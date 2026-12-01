@@ -5,6 +5,8 @@
   uv run python -m labagent ask "Approve job 1" --as charlie
   uv run python -m labagent list
   uv run python -m labagent reset
+  uv run python -m labagent eval            # scenarios.json on the real model
+  uv run python -m labagent eval --replay   # same, without calling the model
 
 Run `source ~/.tacc_env` first so demo and ask can use the model.
 """
@@ -41,6 +43,8 @@ def main():
     parser.add_argument("command", choices=["demo", "ask", "list", "reset", "eval"])
     parser.add_argument("request", nargs="?", default="")
     parser.add_argument("--as", dest="user", default="alice")
+    parser.add_argument("--replay", action="store_true",
+                        help="eval only: replay expected tool calls instead of calling the model")
     args = parser.parse_args()
     users = load_users()
 
@@ -50,7 +54,8 @@ def main():
         JOBS_FILE.unlink(missing_ok=True)
         print("removed all jobs")
     elif args.command == "eval":
-        print("eval is not ready yet")
+        from .evaluate import main as run_eval
+        run_eval(None if args.replay else OpenAICompatibleLLM.from_env())
     elif args.command == "ask":
         jobs = load_jobs()
         result = handle(args.user, args.request, llm=OpenAICompatibleLLM.from_env(),

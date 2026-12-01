@@ -136,8 +136,38 @@ def test_reply_that_is_not_json_is_rejected():
 
 def test_server_error_becomes_runtime_error():
     llm, _ = make_llm(FakeResponse("", status=503))
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="HTTP 503"):
         llm.generate(messages=MESSAGES, response_model=ToolCallAdapter)
+
+
+class FlakyClient:
+    """Times out `failures` times, then answers."""
+
+    def __init__(self, failures, content):
+        self.failures = failures
+        self.content = content
+        self.tries = 0
+
+    def post(self, url, *, headers, json):
+        self.tries += 1
+        if self.tries <= self.failures:
+            raise TimeoutError("the read operation timed out")
+        return FakeResponse(self.content)
+
+
+def test_request_is_retried_after_a_timeout():
+    client = FlakyClient(failures=2, content='{"action": "list"}')
+    llm = OpenAICompatibleLLM(base_url="https://x/v1", model="m", retries=2, client=client)
+    assert llm.generate(messages=MESSAGES, response_model=ToolCallAdapter).action == "list"
+    assert client.tries == 3
+
+
+def test_gives_up_after_the_last_retry():
+    client = FlakyClient(failures=5, content='{"action": "list"}')
+    llm = OpenAICompatibleLLM(base_url="https://x/v1", model="m", retries=2, client=client)
+    with pytest.raises(RuntimeError, match="TimeoutError"):
+        llm.generate(messages=MESSAGES, response_model=ToolCallAdapter)
+    assert client.tries == 3
 
 
 def test_from_env_needs_a_token(monkeypatch):
