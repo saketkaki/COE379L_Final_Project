@@ -1,8 +1,8 @@
 """Run every check for the LabAgent project, in order, and print PASS/FAIL.
 
 Usage (from the repo root):
-    uv run python check_all.py              # everything, including the real model
-    uv run python check_all.py --no-model   # skip the TACC model steps
+    uv run python labagent/check_all.py              # everything, including the real model
+    uv run python labagent/check_all.py --no-model   # skip the TACC model steps
 
 Token: uses $TAPIS_JWT, else ~/.tacc_token, else asks you to paste it
 (hidden). Tokens expire after 4 hours.

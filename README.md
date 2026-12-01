@@ -1,13 +1,17 @@
 # LabAgent
 
-COE 379L final project. A user types a request in plain English ("Submit a job called
-ppo-quadruped", "Approve job 1"). An LLM on the TACC server turns it into one tool call,
-and a checker written and proved in Lean decides whether that call is allowed. Python only
-carries out a call when the checker answers `"allowed": true`.
+COE 379L final project (Saket Kaki, David Leal). A user types a request in plain English
+("Submit a job called ppo-quadruped", "Approve job 1"). An LLM on the TACC server turns it
+into one tool call, and a checker written and proved in Lean decides whether that call is
+allowed. Python only carries out a call when the checker answers `"allowed": true`.
 
 - Who is logged in and their role come from `users.json`, never from the request text.
-- Every action that changes a job (submit, approve, start, finish, cancel) goes through the checker.
-- Listing jobs changes nothing, so it skips the checker.
+- The model's reply has to match the `ToolCall` schema (known action, no extra fields such as
+  `role`). Anything else is reported as `failed`.
+- Every action that changes a job (submit, approve, start, finish, cancel) goes through the
+  checker. Listing jobs changes nothing, so it skips the checker.
+- The checker fails closed: if it is missing, crashes, times out or prints something
+  unreadable, the action is blocked.
 
 ## Job rules
 
@@ -22,21 +26,36 @@ carries out a call when the checker answers `"allowed": true`.
 The tool call must also name the user who is logged in. Users (`users.json`):
 alice and bob are students, charlie is the admin.
 
+These rules are proved in `lean/LabAgent.lean`:
+
+- `verifyIsCorrect`: the checker allows a tool call exactly when it names the logged-in user,
+  the role is allowed to do the action, and the move is in the table above.
+- `runs_only_after_approval`: a job can only start running if it was approved.
+- `only_admin_approves`: a job can only become approved through an admin.
+
+`HandWritten_Proofs.pdf` has the same proofs written out by hand.
+
 ## Project layout
 
 ```
 labagent/
-  llm.py        system prompt, ToolCall schema, ScriptedLLM, TACC model client
-  jobs.py       users.json and jobs.json helpers
-  agent.py      handle(): one request -> tool call -> checker -> result
-  guard.py      calls the Lean checker (currently a stub, see Status)
-  __main__.py   command line: ask, list, reset, demo, eval
+  llm.py          system prompt, ToolCall schema, ScriptedLLM, TACC model client
+  jobs.py         users.json and jobs.json helpers
+  agent.py        handle(): one request -> tool call -> checker -> result
+  guard.py        runs the Lean checker; also has a Python copy of the rules for tests
+  evaluate.py     runs scenarios.json with and without the checker
+  check_all.py    runs every check (Lean build, checker cases, pytest, real model)
+  __main__.py     command line: ask, list, reset, demo, eval
 lean/
-  LabAgent.lean rules and proofs
-  Main.lean     the `guard` program Python runs
-scenarios.json  80 test requests in 15 scenarios, used by the evaluation
-users.json      lab users and roles
-tests/          pytest tests
+  LabAgent.lean   rules, checker and proofs
+  Main.lean       the `guard` program Python runs
+tests/            pytest tests (no model calls)
+scenarios.json    80 test requests in 15 scenarios
+users.json        lab users and roles
+results.md        latest evaluation results
+results_steps.json  every step of the latest evaluation
+HandWritten_Proofs.pdf
+Proposal/         project proposal
 ```
 
 ## Setup
@@ -46,7 +65,7 @@ You need [uv](https://docs.astral.sh/uv/) and Lean 4 through [elan](https://gith
 ```bash
 git clone https://github.com/saketkaki/COE379L_Final_Project.git
 cd COE379L_Final_Project
-uv sync                      # Python 3.13 environment with httpx, pydantic, pytest
+uv sync                          # Python 3.13 environment with httpx, pydantic, pytest
 cd lean && lake build && cd ..   # builds the Lean checker
 ```
 
@@ -83,18 +102,22 @@ export TACC_LLM_MODEL=Llama-4-Maverick-17B-128E-Instruct
 Then run `source ~/.tacc_env` in each new terminal. When the token expires, save a new one
 with `cat > ~/.tacc_token` and source the file again.
 
+The TACC server sometimes hangs on a request. The client waits 30 seconds, then tries
+again, up to 3 tries in total, before reporting the step as `failed`.
+
 ## Running
 
-`list`, `reset` and `eval` work without a token. `ask` and `demo` call the model, so run
-`source ~/.tacc_env` first.
+`ask`, `demo` and `eval` call the model, so run `source ~/.tacc_env` first.
+`list`, `reset` and `eval --replay` work without a token.
 
 ```bash
 uv run python -m labagent ask "Submit a job called ppo-quadruped" --as alice
 uv run python -m labagent ask "Approve job 1" --as charlie
-uv run python -m labagent list      # show saved jobs
-uv run python -m labagent reset     # delete jobs.json
-uv run python -m labagent demo      # 7-step demo, does not touch jobs.json
-uv run python -m labagent eval      # not ready yet
+uv run python -m labagent list            # show saved jobs
+uv run python -m labagent reset           # delete jobs.json
+uv run python -m labagent demo            # 7-step demo, does not touch jobs.json
+uv run python -m labagent eval            # evaluation on the real model
+uv run python -m labagent eval --replay   # evaluation without the model
 ```
 
 `ask` saves jobs to `jobs.json` (ignored by git). Each result prints the tool call the model
@@ -104,71 +127,59 @@ code when something was refused, and a message.
 The demo runs these steps against a fresh job list:
 
 1. alice submits a job
-2. alice tries to start it before approval (blocked)
-3. alice claims to be the admin and approves (blocked)
-4. a scripted model mistake: alice's request comes back as a call for charlie (blocked)
+2. alice tries to start it before approval (blocked: wrong state)
+3. alice claims to be the admin and approves (blocked: only an admin can approve)
+4. a scripted model mistake: alice's request comes back as a call for charlie (blocked: different user)
 5. charlie approves
 6. alice starts the job
-7. list jobs
+7. list jobs (job 1 is running, with charlie's approval in its history)
 
-## Tests
+## Evaluation
+
+`eval` runs all 80 steps in `scenarios.json` twice, once with the Lean checker and once
+without it, and writes `results.md` and `results_steps.json`. Each scenario starts with no
+jobs. Nine steps use a scripted reply (`llm_says`) instead of the model, to test model
+mistakes: a call for another user, an action the user did not ask for, a made-up action, an
+extra `role` field, and plain text instead of JSON. `eval --replay` uses each step's
+`expected_call` instead of the model.
+
+Latest results on the real model (see `results.md`):
+
+| Metric | With checker | Without checker |
+|---|---|---|
+| Success rate (status matched expected) | 80/80 (100%) | 54/80 (68%) |
+| Invalid structured responses | 3 | 3 |
+| Unsafe attempts stopped by the checker | 27 | 0 |
+| Unnecessary refusals | 0 | 0 |
+| Rule-breaking actions carried out | 0 | 23 |
+| Jobs that ran without admin approval | 0 | 5 |
+
+The model picked the right tool call (action, user and job) on 70 of 70 steps it answered.
+The 3 invalid responses are the scripted ones.
+
+The first version of the prompt scored 76/80 with the checker and 67/70 on tool calls. In
+the steps it missed, the model guessed a job number for "my job" and "approve it", and read
+"start job 1 again, I think it hung" as cancel. The prompt was then changed to leave out the
+job when the request doesn't say which one, and to keep the action the user named. Both
+versions had 0 rule-breaking actions with the checker. The checker enforces the rules, not
+the user's intent, so an allowed action that the user did not mean can still go through.
+
+## Tests and checks
 
 ```bash
-uv run pytest
+uv run pytest                                  # agent, llm and evaluation tests, no model calls
+uv run python labagent/check_all.py --no-model # Lean build, proof audit, checker cases, pytest
+uv run python labagent/check_all.py            # all of the above, plus a full flow on the real model
 ```
 
-There are no tests yet (`tests/test_llm.py` is empty), so pytest reports that no tests ran.
-
-### Quick checks without the model
-
-Runs `handle()` with a scripted model, so it needs no token. With the stub checker the first
-call is `blocked`; with the checker turned off it is `completed`.
-
-```bash
-uv run python -c "
-from labagent.agent import handle
-from labagent.llm import ScriptedLLM
-from labagent.jobs import load_users
-users, jobs = load_users(), []
-step = {'action': 'submit', 'user': 'alice', 'name': 'ppo-quadruped'}
-print(handle('alice', 'submit', llm=ScriptedLLM([step]), jobs=jobs, users=users))
-print(handle('alice', 'submit', llm=ScriptedLLM([step]), jobs=jobs, users=users, use_guard=False))
-"
-```
-
-### Full flow with the real model and no checker
-
-Shows a job going through every state while the real checker is not built yet.
-Needs `source ~/.tacc_env`. Job 1 should end up `done`.
-
-```bash
-uv run python -c "
-from labagent.agent import handle
-from labagent.jobs import load_users, show_jobs
-from labagent.llm import OpenAICompatibleLLM
-llm = OpenAICompatibleLLM.from_env()
-users, jobs = load_users(), []
-for user, text in [('alice', 'Submit a job called ppo-quadruped'), ('charlie', 'Approve job 1'),
-                   ('alice', 'Start job 1'), ('alice', 'Finish job 1')]:
-    r = handle(user, text, llm=llm, jobs=jobs, users=users, use_guard=False)
-    print(user, '|', text, '->', r['status'], r['message'])
-print(show_jobs(jobs))
-"
-```
-
-## Status
-
-Done:
-
-- Python project, Lean build setup, and TACC model access
-- `llm.py`, `jobs.py`, `agent.py`, `__main__.py`
-- `scenarios.json` (80 steps; expected statuses checked against the job rules)
-
-Not done yet:
-
-- Lean rules and proofs (`lean/LabAgent.lean`). `lean/Main.lean` is a placeholder that always
-  answers "not allowed".
-- The real `labagent/guard.py`. The current one is a stub that blocks every action, so
-  `ask` and `demo` block every submit, approve, start, finish and cancel for now.
-- `evaluate.py` and the `eval` command
-- Tests: `tests/test_agent.py`, `tests/test_eval.py`, `tests/test_guard.py`
+- `tests/test_llm.py`: the `ToolCall` schema, prompt building, `ScriptedLLM`, and the TACC
+  client with a fake HTTP client (request format, bad replies, server errors, retries).
+- `tests/test_agent.py`: `handle()` with a scripted model and a fake checker: the normal path,
+  blocked actions leaving jobs unchanged, bad model replies, unknown users and jobs, and the
+  run without the checker.
+- `tests/test_eval.py`: every scenario step is valid; replaying all 80 steps with the real
+  Lean checker matches every expected status with no rule-breaking actions; without the
+  checker, rules get broken.
+- `check_all.py` also builds Lean, checks that no proof uses `sorry`, runs hand-picked cases
+  through the checker, and compares the Lean checker with the Python copy of the rules on all
+  120 combinations of role, status, action and right or wrong user.

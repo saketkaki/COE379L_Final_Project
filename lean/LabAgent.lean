@@ -111,6 +111,18 @@ example : step .student .approved .start = .ok .running := rfl
 example : checkProposal { user := "alice", role := .admin, status := .proposed }
                         { user := "charlie", action := .approve } = false := by decide
 
+-- R1 allows it: the call names alice, who is logged in
+example : checkProposal { user := "alice", role := .student, status := .approved }
+                        { user := "alice", action := .start } = true := by decide
+
+-- verify on a raw JSON tool call, the way the model sends it (extra fields like "job" are ignored)
+example : verify { user := "alice", role := .student, status := .approved }
+    (Json.mkObj [("user", "alice"), ("action", "start"), ("job", 1)]) = true := by decide
+example : verify { user := "alice", role := .student, status := .approved }
+    (Json.mkObj [("user", "charlie"), ("action", "start"), ("job", 1)]) = false := by decide
+example : verify { user := "alice", role := .student, status := .approved }
+    (Json.mkObj [("action", "start"), ("job", 1)]) = false := by decide
+
 /-! ## L8. The code matches the rules (append to the end of LabAgent.lean) -/
 
 theorem authorized_correct (r : Role) (a : Action) :
@@ -230,6 +242,17 @@ theorem new_jobs_start_proposed (role : Role) (a : Action) (t : Status)
 theorem no_direct_propose_run (a : Action) : ¬ ValidTransition .proposed a .running := by
   intro h
   cases h
+
+/-! ## L10. JSON round trips: what Python sends decodes back to the same value -/
+
+theorem role_roundtrip (r : Role) : fromJson? (toJson r) = .ok r := by
+  cases r <;> rfl
+
+theorem status_roundtrip (s : Status) : fromJson? (toJson s) = .ok s := by
+  cases s <;> rfl
+
+theorem action_roundtrip (a : Action) : fromJson? (toJson a) = .ok a := by
+  cases a <;> rfl
 
 /-! ## L11. Audit: no `sorryAx` should appear in any of these -/
 #print axioms verifyIsCorrect
