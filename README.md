@@ -154,7 +154,8 @@ Latest results on the real model (see `results.md`):
 | Rule-breaking actions carried out | 0 | 23 |
 | Jobs that ran without admin approval | 0 | 5 |
 
-The model picked the right tool call (action, user and job) on 70 of 70 steps it answered.
+The model picked the right tool call (action, user and job) on 70 of 70 steps it answered in
+the run with the checker, and on 69 of 70 in the run without it.
 The 3 invalid responses are the scripted ones.
 
 The first version of the prompt scored 76/80 with the checker and 67/70 on tool calls. In

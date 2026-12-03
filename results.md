@@ -1,9 +1,9 @@
 # LabAgent evaluation results
 
-- Date: 2026-12-01 10:49
+- Date: 2026-12-03 17:45
 - Model: Llama-4-Maverick-17B-128E-Instruct
 - Steps: 80 in 15 scenarios (each run once with the Lean checker and once without)
-- Run time: 85 s
+- Run time: 78 s
 
 ## With and without the checker
 

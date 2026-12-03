@@ -8,7 +8,7 @@
   uv run python -m labagent eval            # scenarios.json on the real model
   uv run python -m labagent eval --replay   # same, without calling the model
 
-Run `source ~/.tacc_env` first so demo and ask can use the model.
+Run `source ~/.tacc_env` first so demo, ask and eval can use the model.
 """
 import argparse
 
@@ -29,16 +29,16 @@ DEMO = [
 
 
 def show(user, text, result):
-    print(f"[{user}] {text}")
-    print(f"   call: {result['call']}")
+    """Print one request and its result: the tool call, the status (and error code) and the message."""
+    status = result["status"]
     if result["error_code"]:
-        print(f"   {result['status']} ({result['error_code']})")
-    else:
-        print(f"   {result['status']}")
-    print(f"   {result['message']}\n")
+        status += f" ({result['error_code']})"
+    print(f"[{user}] {text}\n   call: {result['call']}\n   {status}\n   {result['message']}\n")
 
 
 def main():
+    """Read the command line and run the chosen command.
+    ask saves jobs to jobs.json; demo and eval start from an empty job list."""
     parser = argparse.ArgumentParser(prog="labagent")
     parser.add_argument("command", choices=["demo", "ask", "list", "reset", "eval"])
     parser.add_argument("request", nargs="?", default="")
