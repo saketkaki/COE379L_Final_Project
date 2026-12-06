@@ -184,3 +184,7 @@ uv run python labagent/check_all.py            # all of the above, plus a full f
 - `check_all.py` also builds Lean, checks that no proof uses `sorry`, runs hand-picked cases
   through the checker, and compares the Lean checker with the Python copy of the rules on all
   120 combinations of role, status, action and right or wrong user.
+
+  ## AI Usage
+
+  We used Claude Opus 5.5 and Fable 5.2 (Anthropic), running in Claude Code, as a coding assistant on the project. In each part, we decided the design and gave detailed instructions, following our proposal and implementation plan. We reviewed, ran and tested everything before committing it.
