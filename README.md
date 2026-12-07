@@ -188,3 +188,7 @@ uv run python labagent/check_all.py            # all of the above, plus a full f
   ## AI Usage
 
   We used Claude Opus 5.5 and Fable 5.2 (Anthropic), running in Claude Code, as a coding assistant on the project. In each part, we decided the design and gave detailed instructions, following our proposal and implementation plan. We reviewed, ran and tested everything before committing it.
+
+  ## Zoom Recording Link
+
+  Here is the zoom link (9 minutes and 22 seconds long): <https://utexas.zoom.us/rec/share/qlTPidci9ou9lgbHnpHQWseJkWV1Ni9vT5yKtB3Zp8eK8PcHyRJeLNv_si8ocFCY.Qc7fRDpE0s63Yzy6>
