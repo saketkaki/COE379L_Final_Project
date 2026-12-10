@@ -13,6 +13,13 @@ allowed. Python only carries out a call when the checker answers `"allowed": tru
 - The checker fails closed: if it is missing, crashes, times out or prints something
   unreadable, the action is blocked.
 
+## Final report
+
+The written report is [`COE 379L Final Project Report.pdf`](COE%20379L%20Final%20Project%20Report.pdf)
+(7 pages). It covers the introduction and project statement, data sources and technologies,
+methods (architecture, AI component, Lean specification and proofs, the Python–Lean bridge,
+and the evaluation), results, and references.
+
 ## Job rules
 
 | Action  | From status  | To status   | Who                     |
@@ -33,8 +40,6 @@ These rules are proved in `lean/LabAgent.lean`:
 - `runs_only_after_approval`: a job can only start running if it was approved.
 - `only_admin_approves`: a job can only become approved through an admin.
 
-`HandWritten_Proofs.pdf` has the same proofs written out by hand.
-
 ## Project layout
 
 ```
@@ -54,7 +59,7 @@ scenarios.json    80 test requests in 15 scenarios
 users.json        lab users and roles
 results.md        latest evaluation results
 results_steps.json  every step of the latest evaluation
-HandWritten_Proofs.pdf
+COE 379L Final Project Report.pdf   final written report
 Proposal/         project proposal
 ```
 
